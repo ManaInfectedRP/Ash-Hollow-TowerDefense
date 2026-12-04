@@ -31,10 +31,8 @@ function TopBar() {
   const wave = useTd((s) => s.wave);
   const phase = useTd((s) => s.phase);
   const countdown = useTd((s) => s.countdown);
-  const callBonus = useTd((s) => s.callBonus);
   const kills = useTd((s) => s.kills);
   const left = useTd((s) => s.left);
-  const speed = useTd((s) => s.speed);
   const next = wave + 1;
   return (
     <div className="td-top">
@@ -65,24 +63,6 @@ function TopBar() {
         )}
       </div>
       <div className="td-buttons">
-        {phase === 'build' && (
-          <button className="btn gold td-call" onClick={() => bus.emit('call')} title="Send the next wave now (Space)">
-            Call wave {next}
-            {callBonus > 0 && (
-              <span className="menu-aside">
-                +<span className="coin" />
-                {callBonus}
-              </span>
-            )}
-          </button>
-        )}
-        <button
-          className={`hbtn speed ${speed > 1 ? 'on' : ''}`}
-          onClick={() => (sfx.menu(true), useTd.getState().set({ speed: speed === 1 ? 2 : speed === 2 ? 3 : 1 }))}
-          title="Game speed"
-        >
-          {speed}×
-        </button>
         <button className="hbtn" onClick={() => bus.emit('pause')} title="Pause (Esc)">
           ❚❚
         </button>
@@ -91,34 +71,98 @@ function TopBar() {
   );
 }
 
-function BuildBar() {
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+function SwordsIcon() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M5 4l3 0 13 13-3 3L5 7z M24 4l3 0 0 3-13 13-3-3z" fill="#e8e4dc" stroke="#2a2018" strokeWidth="1.2" />
+      <path d="M17 20l-3 3 2 2 3-3 3 3 2-2-3-3M15 20l3 3-2 2-3-3-3 3-2-2 3-3" fill="#b07040" stroke="#2a2018" strokeWidth="1.2" />
+      <path d="M7 24l-2 2 1 1 2-2M25 24l2 2-1 1-2-2" stroke="#2a2018" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function SpeedIcon() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M5 8l10 8-10 8z M16 8l10 8-10 8z" fill="#e8e4dc" stroke="#2a2018" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** the bottom dock: framed hero tiles to build, then game speed and the call-wave button */
+function Dock() {
   const gold = useTd((s) => s.gold);
   const build = useTd((s) => s.build);
+  const phase = useTd((s) => s.phase);
+  const wave = useTd((s) => s.wave);
+  const callBonus = useTd((s) => s.callBonus);
+  const speed = useTd((s) => s.speed);
+  const canCall = phase === 'build';
   return (
-    <div className="td-build" role="toolbar" aria-label="Build a hero tower">
-      {TOWERS.map((t, i) => {
-        const can = gold >= t.cost;
-        return (
-          <button
-            key={t.id}
-            className={`td-card ${build === t.id ? 'sel' : ''} ${can ? '' : 'poor'}`}
-            onClick={() => {
-              sfx.menu(true);
-              bus.emit('deselect');
-              useTd.getState().set({ build: build === t.id ? null : t.id });
-            }}
-            title={`${t.char.name} · ${t.spellName}: ${t.blurb} (${i < 9 ? i + 1 : ['0', '-', '='][i - 9]})`}
-          >
-            <Portrait sheet={t.char.sheet} scale={1} />
-            <span className="td-spell">
-              <Icon id={`spell:${t.spell}`} size={14} />
-            </span>
-            <span className="td-cost">
-              <span className="coin" /> {t.cost}
-            </span>
-          </button>
-        );
-      })}
+    <div className="td-dock">
+      <div className="td-build" role="toolbar" aria-label="Build a hero tower">
+        {TOWERS.map((t, i) => {
+          const can = gold >= t.cost;
+          return (
+            <button
+              key={t.id}
+              className={`td-card ${build === t.id ? 'sel' : ''} ${can ? '' : 'poor'}`}
+              style={{ ['--el' as string]: hex(t.color) }}
+              onClick={() => {
+                sfx.menu(true);
+                bus.emit('deselect');
+                useTd.getState().set({ build: build === t.id ? null : t.id });
+              }}
+              title={`${t.char.name} · ${t.spellName}: ${t.blurb} (${KEYS[i]})`}
+            >
+              <span className="td-face">
+                <Portrait sheet={t.char.sheet} scale={2} />
+              </span>
+              <span className="td-key">{KEYS[i]}</span>
+              <span className="td-spell">
+                <Icon id={`spell:${t.spell}`} size={14} />
+              </span>
+              <span className="td-cost">
+                <span className="coin" />
+                {t.cost}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="td-actions">
+        <button
+          className={`td-act speed ${speed > 1 ? 'on' : ''}`}
+          onClick={() => (sfx.menu(true), useTd.getState().set({ speed: speed === 1 ? 2 : speed === 2 ? 3 : 1 }))}
+          title="Game speed"
+        >
+          <SpeedIcon />
+          <span className="td-act-label">{speed}×</span>
+        </button>
+        <button
+          className={`td-act call ${canCall ? 'ready' : ''}`}
+          disabled={!canCall}
+          onClick={() => bus.emit('call')}
+          title={canCall ? `Send wave ${wave + 1} now (Space)` : 'The wave is on the road'}
+        >
+          <SwordsIcon />
+          <span className="td-act-label">
+            {canCall && callBonus > 0 ? (
+              <>
+                +<span className="coin" />
+                {callBonus}
+              </>
+            ) : canCall ? (
+              wave === 0 ? 'Start' : 'Call'
+            ) : (
+              `W${wave}`
+            )}
+          </span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -254,7 +298,7 @@ export function TdHud() {
       <Banner />
       <TowerPanel />
       <BuildHint />
-      <BuildBar />
+      <Dock />
     </div>
   );
 }
